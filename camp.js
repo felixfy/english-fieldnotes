@@ -72,6 +72,7 @@ async function interactPet(action){
 function homeActivities(){
   const entries=[
     ["#power/3","book","Power Up 分级题库","7 个级别 · 63 个单元 · 1,575 题",""],
+    ["#tree/one","leaf","单词树","从一个词出发，沿词根和意思联想",""],
     ["#listen","headphones","每日熏听","设置目标，听英语故事","home-listen"],
     ["#songs","music","歌曲学英语","听完整歌曲，看歌词跟唱",""],
     ["#pet","leaf","伙伴小屋","签到领积分，给栗栗喂食","home-pet"]

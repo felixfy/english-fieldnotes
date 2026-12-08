@@ -92,14 +92,15 @@ function route(){
   const l=lessons.find(item=>item.id===id);
   if(view==="lesson"&&l)return {view,l};
   if(view==="result"&&l&&state.stamps.includes(id))return {view,l};
-  return {view:["map","book","passport","listen","power","pet","songs"].includes(view)?view:"home"};
+  return {view:["map","book","passport","listen","power","pet","songs","tree"].includes(view)?view:"home"};
 }
 function render(moveFocus=false){
   const {view,l}=route();
   const selected=view==="lesson"?"map":view;
-  nav.innerHTML=[["home","compass","营地"],["listen","headphones","熏听"],["power","book","Power Up 题库"],["songs","music","歌曲"],["pet","leaf","伙伴"],["map","map","地图"],["book","bookmark","单词本"]].map(([url,ic,label])=>'<a href="#'+url+'" '+(selected===url?'aria-current="page"':'')+'>'+icon(ic,18)+label+'</a>').join("");
-  main.innerHTML=view==="songs"?songs.page():view==="listen"?listening.page():view==="power"?practice.page():view==="pet"?petView():view==="home"?home():view==="map"?mapView():view==="book"?notebook():view==="passport"?passportView():view==="result"?result(l):lessonView(l);
+  nav.innerHTML=[["home","compass","营地"],["listen","headphones","熏听"],["power","book","Power Up 题库"],["songs","music","歌曲"],["tree","leaf","单词树"],["pet","leaf","伙伴"],["map","map","地图"],["book","bookmark","单词本"]].map(([url,ic,label])=>'<a href="#'+url+'" '+(selected===url?'aria-current="page"':'')+'>'+icon(ic,18)+label+'</a>').join("");
+  main.innerHTML=view==="tree"?wordTree.page():view==="songs"?songs.page():view==="listen"?listening.page():view==="power"?practice.page():view==="pet"?petView():view==="home"?home():view==="map"?mapView():view==="book"?notebook():view==="passport"?passportView():view==="result"?result(l):lessonView(l);
   if(view==="power")practice.drawPieces();
+  if(view==="tree")wordTree.draw();
   loadCampPage(view);
   if(view==="songs")songs.mount().catch(storageError);
   if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true});}
@@ -131,5 +132,5 @@ main.addEventListener("click",async ev=>{
     delete state.steps[l.id];persist();location.hash="result/"+l.id;
   }
 });
-window.addEventListener("hashchange",()=>{songs.leave();listening.leave();practice.stop();stopAudio();pendingAnswer=false;render(true);});
+window.addEventListener("hashchange",()=>{wordTree.stop();songs.leave();listening.leave();practice.stop();stopAudio();pendingAnswer=false;render(true);});
 render();

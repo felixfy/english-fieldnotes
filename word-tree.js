@@ -1,0 +1,237 @@
+const wordTree = (() => {
+  const words = new Map(), edges = [], links = new Set();
+  const byText = new Map(), concepts = new Map();
+  const storeKey = "fieldnotes-word-network-v1";
+  const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const esc = text => safeText(String(text));
+  const rootIds = ["one","port","spect","form","tele","graph","play"];
+  let dictionary, dictionaryWords;
+  function loadDictionary() {
+    if(!dictionary) dictionary=fetch("assets/word-network/families.json").then(async r=>{
+      if(!r.ok)throw Error("dictionary");
+      const families=await r.json();dictionaryWords=new Map();
+      for(const list of Object.values(families))for(const [,en,zh] of list){
+        if(!dictionaryWords.has(en))dictionaryWords.set(en,zh);
+      }
+      return families;
+    }).catch(e=>{dictionary=null;throw e;});
+    return dictionary;
+  }
+  function saveDictionary(en,zh,from,type) {
+    const custom=stored();merge(custom);
+    const existing=byText.get(en),id=existing||"dict-"+encodeURIComponent(en);
+    if(!existing){
+      const hint=from ? "先想 "+words.get(from).en+"，再用“"+type+"”这条线索回想 "+en+"（"+zh+"）。" : "想象一个能表现“"+zh+"”的画面，遮住英文，试着说出 "+en+"。";
+      custom.nodes.push([id,en,zh,hint]);
+    }
+    if(from && from!==id && !related(from).some(n=>n.id===id))custom.edges.push([from,type,id]);
+    try{localStorage.setItem(storeKey,JSON.stringify(custom));}
+    catch{tell("当前浏览器未能保存新分支。");return;}
+    merge(custom);location.hash=href(id);
+  }
+  let mode = "tree", expanded = new Set(), limits = new Map(), lastId = "", graphPage = 0;
+  let sound, voiceReady, objectUrl, soundTicket = 0, observer;
+  function register(id,en,zh,hint,recorded) {
+    words.set(id,{id,en,zh,hint,recorded});
+    if (!byText.has(en.toLowerCase())) byText.set(en.toLowerCase(),id);
+  }
+  function connect(from,type,to) {
+    const key = JSON.stringify([from,type,to]);
+    if (from===to || !words.has(from) || !words.has(to) || links.has(key)) return;
+    edges.push({from,type,to}); links.add(key);
+  }
+  for(const [en,zh,hint] of wordAtlas.nodes) register(slug(en),en,zh,hint,true);
+  for(const [a,t,b] of wordAtlas.edges) connect(slug(a),t,slug(b));
+  const joins = new Set(["bicycle","tricycle","unicycle","backpack"]);
+  for(const [sense,en,zh,parent] of wordConcepts) {
+    const id = joins.has(en) ? slug(en) : "wn-"+sense;
+    concepts.set(sense,id);
+    if (!words.has(id)) {
+      const family=words.get(concepts.get(parent));
+      const hint=family ? "把“"+zh+"”画在“"+family.zh+"”下面。遮住英文，从大类出发回想 "+en+"。" : "闭眼想一个属于“"+zh+"”的例子，再用英文 "+en+" 给这一组起名。";
+      register(id,en,zh,hint,true);
+    }
+  }
+  for(const [sense,,,parent] of wordConcepts) if(parent) connect(concepts.get(parent),"下位概念",concepts.get(sense));
+  for(const [from,type,to] of [
+    ["transport","意思相关","vehicle"],["play the piano","乐器联想","piano"],["play","活动联想","sport"],
+    ["play","活动联想","game"],["unicorn","想象联想","animal"],["portable","物品联想","tool"],
+    ["carry","物品联想","container"],["uniform","衣物联想","clothing"],["only","场景联想","food"],
+    ["backpack","校园联想","school"],["school","教室联想","furniture"],["inspect","观察对象","plant"],
+    ["playground","运动联想","body part"],["port","动作联想","carry"]
+  ]) connect(byText.get(from),type,byText.get(to));
+  function stored() {
+    try {const r=JSON.parse(localStorage.getItem(storeKey)||"{}"); return {nodes:r.nodes||[],edges:r.edges||[]};}
+    catch {return {nodes:[],edges:[]};}
+  }
+  function merge(record) {
+    for(const [id,en,zh,hint] of record.nodes) if(!words.has(id)) register(id,en,zh,hint,false);
+    for(const [a,t,b] of record.edges) connect(a,t,b);
+  }
+  merge(stored());
+  const totalBuiltIn=[...words.values()].filter(w=>w.recorded).length;
+  function current() {const id=location.hash.split("/")[1]; return words.has(id)?id:"one";}
+  function related(id) {
+    const list=[],seen=new Set();
+    for(const e of edges) {
+      if(e.from!==id && e.to!==id)continue;
+      const out=e.from===id,other=out?e.to:e.from;
+      if(seen.has(other))continue;
+      seen.add(other);
+      list.push({id:other,type:e.type==="下位概念"?(out?"具体种类":"所属大类"):e.type,out});
+    }
+    return list.sort((a,b)=>Number(b.out)-Number(a.out));
+  }
+  const href=id=>"#tree/"+id;
+  const voiceButton=w=>'<button type="button" class="wt-say" data-wt-say="'+esc(w.id)+'" aria-label="听 '+esc(w.en)+' 的英音">'+icon("sound",17)+'</button>';
+  function card(w,small=false) {
+    return '<div class="wt-word'+(small?' compact':'')+'"><div><a lang="en" href="'+href(w.id)+'">'+esc(w.en)+'</a>'+voiceButton(w)+'</div><p>'+esc(w.zh)+'</p><small>'+esc(w.hint)+'</small></div>';
+  }
+  function branch(id,path,ancestors) {
+    const all=related(id).filter(n=>!ancestors.includes(n.id)),max=limits.get(path)||5;
+    if(!all.length)return "";
+    return '<ul class="wt-branches">'+all.slice(0,max).map(n=>{
+      const sub=path+"/"+n.id,w=words.get(n.id),visited=[...ancestors,n.id];
+      const has=related(n.id).some(x=>!visited.includes(x.id)),open=expanded.has(sub);
+      return '<li><span class="wt-edge">'+esc(n.type)+'</span>'+card(w,true)+(has?'<button class="wt-expand" data-wt-expand="'+esc(sub)+'" aria-expanded="'+open+'">'+(open?'收起分支':'展开分支')+'</button>':'')+(open?branch(n.id,sub,visited):'')+'</li>';
+    }).join("")+(all.length>max?'<li><button class="wt-expand" data-wt-more="'+esc(path)+'">再看 '+Math.min(5,all.length-max)+' 个关联</button></li>':'')+'</ul>';
+  }
+  function graph(id) {
+    const list=related(id),per=6,pages=Math.max(1,Math.ceil(list.length/per));graphPage%=pages;
+    const near=list.slice(graphPage*per,(graphPage+1)*per);
+    const peer=n=>'<article class="wt-peer" data-wt-vertex="'+esc(n.id)+'"><span class="wt-edge">'+esc(n.type)+'</span>'+card(words.get(n.id),true)+'</article>';
+    return '<div class="wt-graph" id="wt-graph"><svg aria-hidden="true"></svg><div class="wt-peers">'+near.filter((_,i)=>i%2===0).map(peer).join("")+'</div><article class="wt-centre" data-wt-vertex="'+esc(id)+'">'+card(words.get(id))+'</article><div class="wt-peers">'+near.filter((_,i)=>i%2===1).map(peer).join("")+'</div></div>'+
+      (pages>1?'<button class="wt-expand" data-wt-page>换一组关联 · '+(graphPage+1)+' / '+pages+'</button>':'');
+  }
+  function lines() {
+    const box=document.getElementById("wt-graph");if(!box)return;
+    const bounds=box.getBoundingClientRect(), svg=box.querySelector("svg"),pos=new Map();
+    for(const node of box.querySelectorAll("[data-wt-vertex]")){
+      const r=node.getBoundingClientRect();pos.set(node.dataset.wtVertex,[r.left+r.width/2-bounds.left,r.top+r.height/2-bounds.top]);
+    }
+    const drawn=new Set();let markup="";
+    for(const {from,to} of edges) {
+      if(!pos.has(from)||!pos.has(to))continue;
+      const key=[from,to].sort().join("/");if(drawn.has(key))continue;drawn.add(key);
+      const [x1,y1]=pos.get(from),[x2,y2]=pos.get(to);
+      markup+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" class="'+(from===current()||to===current()?'direct':'cross')+'"/>';
+    }
+    svg.innerHTML=markup;
+  }
+  function draw() {
+    const area=document.getElementById("wt-area");if(!area)return;
+    observer?.disconnect();const id=current();
+    area.innerHTML=mode==="web"?graph(id):'<article class="wt-root">'+card(words.get(id))+'</article>'+branch(id,id,[id]);
+    const find=document.getElementById("wt-find");
+    if(find)find.textContent="从 "+words.get(id).en+" 查找更多词典分支";
+    for(const b of document.querySelectorAll("[data-wt-mode]"))b.setAttribute("aria-pressed",String(b.dataset.wtMode===mode));
+    if(mode==="web"){lines();if(typeof ResizeObserver==="function"){observer=new ResizeObserver(lines);observer.observe(area);}}
+  }
+  function page() {
+    const id=current();
+    if(lastId!==id){expanded=new Set(id==="one"?["one/once"]:[]);limits.clear();graphPage=0;lastId=id;}
+    return heading("WORD ATLAS","单词树","从一个词出发，顺着词根、短语和意思往外走。点英文，就能把那个词变成新的起点。")+
+      '<div class="wt-controls"><nav aria-label="推荐起点">'+rootIds.map(k=>'<a href="'+href(k)+'" '+(k===id?'aria-current="page"':'')+'>'+esc(words.get(k).en)+'</a>').join("")+'</nav><label>找一个词<input id="wt-query" type="search" placeholder="输入英文或中文" autocomplete="off"></label><div id="wt-results"></div></div>'+
+      '<div class="wt-toolbar"><div class="wt-switch"><button data-wt-mode="tree">树形</button><button data-wt-mode="web">网状</button></div><small>'+totalBuiltIn+' 个内置词、词根和表达</small></div><section class="sheet wt-canvas" id="wt-area"></section>'+
+      '<section class="wt-lookup"><button class="wt-expand" id="wt-find">查找更多词典分支</button><div id="wt-options" aria-live="polite"></div></section>'+
+      '<details class="sheet wt-add"><summary>给 '+esc(words.get(id).en)+' 添加关联</summary><form id="wt-form"><label>关联到哪个英文词或短语<input name="en" maxlength="70" required placeholder="输入已有词，或创建新词"></label><label>它们怎样相关<select name="type">'+["我的联想","同族词","短语","意思相关","对比联想","场景联想"].map(s=>'<option>'+s+'</option>').join("")+'</select></label><label>新词的中文意思<input name="zh" maxlength="100" placeholder="已有词会沿用原释义"></label><label>你打算怎样记住它<input name="hint" maxlength="200" placeholder="写一个画面、动作或小窍门"></label><button class="primary">保存关联</button><p id="wt-feedback" role="status"></p></form></details>'+
+      '<details class="wt-credit"><summary>词义与英音来源</summary><p>概念分支选自 Princeton WordNet 与 Chinese Open Wordnet。内置英音用 Piper 的英国南部英语声线生成，自加词使用英式标准发音合成。<a href="assets/word-network/credits.html" target="_blank" rel="noopener">来源与许可</a></p></details>';
+  }
+  function stop() {
+    soundTicket++;if(sound){sound.pause();sound=null;}
+    if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
+    observer?.disconnect();
+  }
+  function loadVoice() {
+    if(!voiceReady){
+      voiceReady=(async()=>{
+        const dir="assets/word-network/";
+        if(!window.meSpeak) await new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=dir+"mespeak.js";s.onload=resolve;s.onerror=reject;document.head.appendChild(s);});
+        meSpeak.loadConfig(dir+"config.json");
+        meSpeak.loadVoice(dir+"en-rp.json");
+        const deadline=Date.now()+15000;
+        while(!meSpeak.isConfigLoaded()||!meSpeak.isVoiceLoaded("en/en-rp")){
+          if(Date.now()>deadline)throw Error("voice");
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }
+      })().catch(e=>{voiceReady=null;throw e;});
+    }return voiceReady;
+  }
+  async function say(id) {
+    const w=words.get(id),ticket=++soundTicket;
+    if(sound)sound.pause();
+    if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
+    const a=new Audio();sound=a;playback.bind(a);
+    try {
+      if(w.recorded)a.src="assets/word-tree/"+slug(w.en)+".mp3";
+      else {
+        await loadVoice();if(ticket!==soundTicket)return;
+        const bytes=meSpeak.speak(w.en,{voice:"en/en-rp",speed:153,rawdata:"array"});
+        if(!bytes?.length)throw Error("voice");
+        objectUrl=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"audio/wav"}));a.src=objectUrl;
+      }
+      await a.play();
+    }catch {if(ticket===soundTicket)tell("英音暂时未能播放，请再点一次小喇叭。");}
+  }
+  const dictionaryButton=(en,zh,type)=>'<button class="wt-expand" data-wt-dictionary="'+esc(en)+'" data-zh="'+esc(zh)+'" data-type="'+esc(type)+'">'+esc(en)+' · '+esc(zh)+(type?' · '+esc(type):'')+'</button>';
+  document.addEventListener("input",async ev=>{
+    if(ev.target.id!=="wt-query")return;
+    const q=ev.target.value.trim().toLowerCase(),out=document.getElementById("wt-results");
+    if(!q){out.replaceChildren();return;}
+    const matches=[...words.values()].filter(w=>w.en.toLowerCase().includes(q)||w.zh.includes(q)).sort((a,b)=>Number(b.en.toLowerCase()===q)-Number(a.en.toLowerCase()===q)).slice(0,10);
+    out.innerHTML=matches.map(w=>'<a href="'+href(w.id)+'">'+esc(w.en)+' · '+esc(w.zh)+'</a>').join("");
+    if(q.length>=2 && matches.length<8){
+      try{
+        await loadDictionary();
+        if(!out.isConnected||ev.target.value.trim().toLowerCase()!==q)return;
+        const extra=[...dictionaryWords].filter(([en,zh])=>!byText.has(en)&&(en.startsWith(q)||zh===q)).sort(([a],[b])=>a.length-b.length).slice(0,6);
+        out.insertAdjacentHTML("beforeend",extra.map(([en,zh])=>dictionaryButton(en,zh,"")).join(""));
+      }catch{}
+    }
+    if(!out.childElementCount)out.textContent="暂未收录，可以在下方添加关联。";
+  });
+  document.addEventListener("click",async ev=>{
+    const b=ev.target.closest("button");if(!b||!document.getElementById("wt-area"))return;
+    const d=b.dataset;
+    if(d.wtDictionary){saveDictionary(d.wtDictionary,d.zh,d.type?current():null,d.type);return;}
+    if(b.id==="wt-find"){
+      const id=current(),out=document.getElementById("wt-options");out.textContent="正在查找…";
+      try{
+        const families=await loadDictionary();if(!out.isConnected||current()!==id)return;
+        const entries=families[words.get(id).en.toLowerCase()]||[];
+        const linked=new Set(related(id).map(n=>words.get(n.id).en.toLowerCase()));
+        const options=Array.isArray(entries)?entries.filter(([,en])=>!linked.has(en)):[];
+        out.innerHTML=options.map(([t,en,zh])=>dictionaryButton(en,zh,t)).join("")||"这个词暂时没有更多词典分支。可以沿已有连线探索，也可以自己添加。";
+      }catch{out.textContent="词典暂时无法读取，请再试一次。";}return;
+    }
+    if(d.wtSay){say(d.wtSay);return;}
+    if(d.wtMode)mode=d.wtMode;
+    else if(d.wtExpand){if(expanded.has(d.wtExpand))expanded.delete(d.wtExpand);else expanded.add(d.wtExpand);}
+    else if(d.wtMore)limits.set(d.wtMore,(limits.get(d.wtMore)||5)+5);
+    else if("wtPage" in d)graphPage++;
+    else return;
+    draw();
+    if(d.wtExpand)document.querySelector('[data-wt-expand="'+d.wtExpand+'"]')?.focus({preventScroll:true});
+  });
+  document.addEventListener("submit",e=>{
+    if(e.target.id!=="wt-form")return;e.preventDefault();
+    const fields=new FormData(e.target),value=k=>String(fields.get(k)||"").trim(),en=value("en").replace(/\s+/g," "),type=value("type");
+    const note=document.getElementById("wt-feedback");
+    if(!/^[a-zA-Z][a-zA-Z '-]*$/.test(en)){note.textContent="请填写英文词或短语。";return;}
+    const custom=stored();merge(custom);
+    const existing=byText.get(en.toLowerCase()),id=existing||"my-"+slug(en),from=current();
+    if(id===from){note.textContent="选一个不同的词来连接。";return;}
+    if(related(from).some(n=>n.id===id)){note.textContent="这两个词已经连在一起了。";return;}
+    if(!existing){
+      if(!value("zh")||!value("hint")){note.textContent="给新词写上中文意思和记忆提示吧。";return;}
+      if(words.has(id)){note.textContent="请换一个更明确的英文词条名。";return;}
+      custom.nodes.push([id,en,value("zh"),value("hint")]);
+    }
+    custom.edges.push([from,type,id]);
+    try{localStorage.setItem(storeKey,JSON.stringify(custom));}
+    catch{note.textContent="保存失败，请检查当前浏览器的存储空间。";return;}
+    merge(custom);e.target.reset();draw();note.innerHTML='已经连上了。<a href="'+href(id)+'">从 '+esc(words.get(id).en)+' 继续探索 →</a>';
+  });
+  window.addEventListener("storage",e=>{if(e.key===storeKey){merge(stored());draw();}});
+  return {page,draw,stop};
+})();
