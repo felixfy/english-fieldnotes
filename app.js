@@ -68,11 +68,11 @@ function passportView(){
 }
 function notebook(){
   const items=lessons.flatMap(l=>l.words.map((w,i)=>({l,w,key:l.id+"-"+i}))).filter(item=>state.words.includes(item.key));
-  return heading("WORD JOURNAL","我的单词本","把旅途中遇到的词收进来，回来再听一遍。")+(items.length?'<div class="word-grid">'+items.map(({l,w,key})=>'<article class="word-card"><small>'+l.title+'</small><h2 lang="en">'+w[0]+'</h2><p>'+w[1]+'</p><div>'+soundButton(key,"听发音")+'<button data-save="'+key+'" class="text-btn">移出单词本</button></div></article>').join("")+'</div>':'<div class="empty"><span>'+icon("book",38)+'</span><h2>单词本的第一页，等你来写</h2><p>探险时，点单词旁的书签就能收藏。</p><a class="primary" href="#lesson/'+currentLesson().id+'">去探险</a></div>');
+  return heading("WORD JOURNAL","我的单词本","把旅途中遇到的词收进来，回来再听一遍。")+(items.length?'<div class="word-grid">'+items.map(({l,w,key})=>'<article class="word-card"><small>'+l.title+'</small><h2 lang="en">'+w[0]+'</h2><p>'+w[1]+'</p><div>'+wordTree.termTools(w[0])+'<button data-save="'+key+'" class="text-btn">移出单词本</button></div></article>').join("")+'</div>':'<div class="empty"><span>'+icon("book",38)+'</span><h2>单词本的第一页，等你来写</h2><p>探险时，点单词旁的书签就能收藏。</p><a class="primary" href="#lesson/'+currentLesson().id+'">去探险</a></div>');
 }
 const stages=["听一听","认单词","开口说","小挑战"];
 function wordRows(l){
-  return l.words.map(([en,zh],i)=>{const key=l.id+"-"+i, saved=state.words.includes(key);return '<div class="word-row"><div><strong lang="en">'+en+'</strong><span>'+zh+'</span></div><button class="round" data-sound="'+key+'" aria-label="听 '+en+' 发音">'+icon("sound")+'</button><button class="round '+(saved?'saved':'')+'" data-save="'+key+'" aria-pressed="'+saved+'" aria-label="收藏 '+en+'">'+icon("bookmark")+'</button></div>';}).join("");
+  return l.words.map(([en,zh],i)=>{const key=l.id+"-"+i, saved=state.words.includes(key);return '<div class="word-row"><div><strong lang="en">'+en+'</strong><span>'+zh+'</span></div>'+wordTree.termTools(en)+'<button class="round '+(saved?'saved':'')+'" data-save="'+key+'" aria-pressed="'+saved+'" aria-label="收藏 '+en+'">'+icon("bookmark")+'</button></div>';}).join("");
 }
 function lessonView(l){
   const s=Number(state.steps[l.id])||0;

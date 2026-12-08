@@ -65,6 +65,8 @@ const practice=(()=>{
     const cloze=t===1?gap(row):"";
     const prompt=t===4?'<blockquote>'+safeText(row[2])+'</blockquote><h3 lang="en">'+safeText(row[3])+'</h3>':t===1?'<blockquote>'+safeText(cloze)+'</blockquote>':"";
     const spoken=t===4?"朗读短文和问题":t===1?"朗读题目":t===3?"听句子提示":"播放题目";
+    const human=(t===0||t===2)&&wordTree.recordedUrl(row[0]);
+    const audioLabel=human?"真人英音":"合成练习音";
     let controls="";
     if([0,1,4].includes(t)){
       let answers;
@@ -84,7 +86,7 @@ const practice=(()=>{
     }
     locked=false;
     return '<a class="return" href="'+base+'">'+icon("back",15)+' '+levelName(l.level)+' · Unit '+(idx+1)+'</a><section class="sheet exercise-sheet"><div class="exercise-index"><span>'+modes[t]+'</span><span>第 '+(q+1)+' / 25 题</span></div><progress max="25" value="'+(q+1)+'"></progress><h1>'+lead+'</h1>'+prompt+
-      '<button class="sound" id="question-speech">'+icon("sound")+' '+spoken+'</button>'+controls+'<p id="practice-feedback" role="status"></p><div class="exercise-actions"><a class="text-btn" href="'+base+'">单元题目</a><a id="question-next" hidden class="primary" href="'+(q===24?base:base+"/"+(q+2))+'">'+(q===24?'查看单元进度':'下一题')+'</a></div></section>';
+      '<button class="sound" id="question-speech">'+icon("sound")+' '+spoken+'</button> <small>'+audioLabel+'</small>'+controls+'<p id="practice-feedback" role="status"></p><div class="exercise-actions"><a class="text-btn" href="'+base+'">单元题目</a><a id="question-next" hidden class="primary" href="'+(q===24?base:base+"/"+(q+2))+'">'+(q===24?'查看单元进度':'下一题')+'</a></div></section>';
   }
   function drawPieces(){
     if(!document.getElementById("pieces"))return;
@@ -118,7 +120,8 @@ const practice=(()=>{
     if(!unit||q===null)return;
     const kind=taskType(q);
     const prompt=["word",locked?"sentence":"gap","word","sentence","reading"][kind];
-    const src="assets/practice/"+level.level+"-"+u+"/"+rowIndex(q)+"-"+prompt+".mp3";
+    const native=prompt==="word"?wordTree.recordedUrl(unit.rows[rowIndex(q)][0]):"";
+    const src=native||"assets/practice/"+level.level+"-"+u+"/"+rowIndex(q)+"-"+prompt+".mp3";
     const clip=playback.bind(new Audio(src));
     voice=clip;
     clip.onended=()=>{if(voice===clip)voice=null;};
