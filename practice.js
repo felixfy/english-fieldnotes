@@ -3,6 +3,17 @@ const practice=(()=>{
   let parts=[],used=[],locked=false,voice=null;
   const levels=()=>globalThis.powerUnits || [];
   const key="fieldnotes-power-v1";
+  // These glosses and their example sentences identify the reading in the exercise.
+  const quizReadings=new Map([
+    ["mouth|嘴巴","/maʊθ/"],["present|礼物","/ˈprez.ənt/"],
+    ["invite|邀请","/ɪnˈvaɪt/"],["project|项目作业","/ˈprɒdʒ.ekt/"],
+    ["entrance|入口","/ˈentrəns/"],["refill|重新装满","/ˌriːˈfɪl/"],
+    ["refund|退款","/ˈriːfʌnd/"],["discount|折扣","/ˈdɪskaʊnt/"],
+    ["transfer|换乘","/trænsˈfɜː/"]
+  ]);
+  function wordRecording([word,gloss]){
+    return wordTree.recordedUrl(word,quizReadings.get(word+"|"+gloss));
+  }
   function progress(){try{return JSON.parse(localStorage.getItem(key))||{};}catch{return {};}}
   function saveAnswer(k,correct){
     const p=progress();if(p[k]==="done"||p[k]==="review"&&!correct)return;
@@ -65,7 +76,7 @@ const practice=(()=>{
     const cloze=t===1?gap(row):"";
     const prompt=t===4?'<blockquote>'+safeText(row[2])+'</blockquote><h3 lang="en">'+safeText(row[3])+'</h3>':t===1?'<blockquote>'+safeText(cloze)+'</blockquote>':"";
     const spoken=t===4?"朗读短文和问题":t===1?"朗读题目":t===3?"听句子提示":"播放题目";
-    const human=(t===0||t===2)&&wordTree.recordedUrl(row[0]);
+    const human=(t===0||t===2)&&wordRecording(row);
     const audioLabel=human?"真人英音":"合成练习音";
     let controls="";
     if([0,1,4].includes(t)){
@@ -120,7 +131,7 @@ const practice=(()=>{
     if(!unit||q===null)return;
     const kind=taskType(q);
     const prompt=["word",locked?"sentence":"gap","word","sentence","reading"][kind];
-    const native=prompt==="word"?wordTree.recordedUrl(unit.rows[rowIndex(q)][0]):"";
+    const native=prompt==="word"?wordRecording(unit.rows[rowIndex(q)]):"";
     const src=native||"assets/practice/"+level.level+"-"+u+"/"+rowIndex(q)+"-"+prompt+".mp3";
     const clip=playback.bind(new Audio(src));
     voice=clip;

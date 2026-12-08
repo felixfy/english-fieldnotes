@@ -1,4 +1,5 @@
 const wordTree = (() => {
+  const british=typeof ukSupplement==="undefined"?{ipa:{},audio:{},source:{},labelled:[],coverage:null}:ukSupplement;
   const words = new Map(), adjacent = new Map(), links = new Set(), familyInfo = new Map();
   const byText = new Map(), concepts = new Map();
   const storeKey = "fieldnotes-word-network-v1";
@@ -123,21 +124,37 @@ const wordTree = (() => {
     const word=group&&
       (w.id.startsWith("root-")||/^-|-$/.test(w.en)||w.zh.includes("拉丁词根"))?
       wordLibrary.words[group.examples[0]][0]:w.en.toLowerCase();
-    return {word,example:word!==w.en.toLowerCase(),ipa:Object.hasOwn(wordSpeech.ipa,word)?wordSpeech.ipa[word]:[],voice:Object.hasOwn(wordSpeech.voices,word)?wordSpeech.voices[word]:null};
+    const ipa=Object.hasOwn(british.ipa,word)?british.ipa[word]:Object.hasOwn(wordSpeech.ipa,word)?wordSpeech.ipa[word]:[];
+    return {word,example:word!==w.en.toLowerCase(),ipa};
+  }
+  function clipFor(word,reading="") {
+    const extra=Object.hasOwn(british.audio,word)?british.audio[word]:null;
+    const split=wordSpeech.multi.includes(word)||british.labelled.includes(word);
+    const clip=extra?.[reading]||(!split&&extra?.["*"]);
+    if(clip)return clip;
+    if(!split&&Object.hasOwn(wordSpeech.voices,word))return [word,...wordSpeech.voices[word]];
+    return null;
+  }
+  function playControl(w,word,reading,clip) {
+    const [spoken,file,,source,author,license,licenseUrl]=clip;
+    const text=spoken===word?(file?"真人英音":"在线真人英音"):"录音内容 · "+spoken;
+    return '<div class="wt-sources"><button type="button" class="wt-say" data-wt-say="'+esc(w.id)+'" data-wt-term="'+esc(word)+'" data-wt-reading="'+esc(reading)+'" aria-label="播放 '+esc(spoken+' '+reading)+' 的真人英音">'+icon("sound",17)+'</button><small>'+esc(text)+'</small>'+
+      '<details><summary>录音出处</summary><span>'+esc(author)+' · <a href="'+esc(source)+'" target="_blank" rel="noopener">原文件</a> · <a href="'+esc(licenseUrl||source)+'" target="_blank" rel="noopener">'+esc(license)+'</a></span></details></div>';
   }
   function soundTools(w) {
-    const {word,ipa,voice,example}=pronunciation(w);
-    const url=dictionaryUrl(word);
-    const ambiguous=wordSpeech.multi.includes(word);
-    const listen=voice&&!ambiguous?'<button type="button" class="wt-say" data-wt-say="'+esc(w.id)+'" data-wt-term="'+esc(word)+'" aria-label="播放 '+esc(word)+' 的英音真人录音">'+icon("sound",17)+'</button>':'';
-    const details=(ipa||[]).map(([context,phones])=>'<span>'+esc(context)+' <b lang="en">'+esc(phones)+'</b></span>').join("");
-    const reference=wordSpeech.cambridge.includes(word)?url:"https://en.wiktionary.org/wiki/"+encodeURIComponent(word.replace(/ /g,"_"))+"#English";
-    const source=voice&&!ambiguous?'<details><summary>录音出处</summary><span>'+esc(voice[3])+' · <a target="_blank" rel="noopener" href="'+esc(voice[2])+'">原文件</a> · <a target="_blank" rel="noopener" href="'+esc(voice[5]||voice[2])+'">'+esc(voice[4])+'</a></span></details>':'';
+    const {word,ipa,example}=pronunciation(w),url=dictionaryUrl(word),ordinary=clipFor(word);
+    const source=british.source[word];
+    const ref=source==="britfone"?"https://github.com/JoseLlarena/Britfone":source==="editorial"||wordSpeech.cambridge.includes(word)?url:"https://en.wiktionary.org/wiki/"+encodeURIComponent(word.replace(/ /g,"_"))+"#English";
+    const rows=ipa.map(([sense,phones])=>{
+      const clip=ordinary?null:clipFor(word,phones);
+      return '<div class="wt-reading"><div>'+ (sense?'<small>'+esc(sense)+'</small> ':"")+'<b lang="en">'+esc(phones)+'</b></div>'+
+        (clip?playControl(w,word,phones,clip):!ordinary?'<small>该读音的真人录音待补</small>':'')+'</div>';
+    }).join("");
     return '<div class="wt-pron">'+(example?'<small>用例词读音 · '+esc(word)+'</small>':'')+
-      (details?'<div class="wt-ipa"><small>英式音标</small>'+details+'</div>':'<small>音标可在词典中核对</small>')+
-      '<div class="wt-sources">'+listen+(listen?'<small>'+(voice[0]?'真人英音':'在线真人英音')+'</small>':'')+
-      '<a href="'+esc(url)+'" target="_blank" rel="noopener">'+(ambiguous?'按词义听 UK':listen?'剑桥对照':'去词典听 UK')+' ↗</a>'+
-      (details?'<a href="'+esc(reference)+'" target="_blank" rel="noopener">音标出处</a>':'')+source+'</div></div>';
+      (rows?'<div class="wt-ipa"><small>英式音标</small>'+rows+'</div>':'<small>音标待补</small>')+
+      (ordinary?playControl(w,word,"",ordinary):!rows?'<small>真人录音待补</small>':'')+
+      '<div class="wt-sources"><a href="'+esc(ref)+'" target="_blank" rel="noopener">'+(source==="editorial"?'词典对照':rows?'音标出处':'词典查询')+' ↗</a>'+
+      (rows&&ref!==url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">剑桥对照 ↗</a>':'')+'</div></div>';
   }
   function card(w,small=false) {
     const hint=w.en==="eagle"?"听末尾轻轻收住的 /l/。一只鹰是 an eagle，多只鹰是 eagles，复数才加 /z/。":w.hint;
@@ -188,7 +205,7 @@ const wordTree = (() => {
     if(lastId!==id){expanded=new Set(id==="one"?["one/once"]:[]);limits.clear();graphPage=0;lastId=id;}
     return heading("WORD ATLAS","单词树","从一个词出发，顺着词根、短语和意思往外走。点英文，就能把那个词变成新的起点。")+
       '<div class="wt-controls"><nav aria-label="推荐起点">'+rootIds.map(k=>'<a href="'+href(k)+'" '+(k===id?'aria-current="page"':'')+'>'+esc(words.get(k).en)+'</a>').join("")+'</nav><label>找一个词<input id="wt-query" type="search" placeholder="输入英文或中文" autocomplete="off"></label><div id="wt-results"></div></div>'+
-      familyPicker()+'<div class="wt-toolbar"><div class="wt-switch"><button data-wt-mode="tree">树形</button><button data-wt-mode="web">网状</button></div><small>'+wordLibrary.words.length.toLocaleString("en-US")+' 个英语单词 · 按拼写去重</small></div><section class="sheet wt-canvas" id="wt-area"></section>'+
+      familyPicker()+'<div class="wt-toolbar"><div class="wt-switch"><button data-wt-mode="tree">树形</button><button data-wt-mode="web">网状</button></div><small>'+(british.coverage?british.coverage.ipa.toLocaleString("en-US")+' 个词条有英式音标 · '+british.coverage.audible.toLocaleString("en-US")+' 个可听真人英音':'发音补充包未加载，刷新后可重试')+'</small></div><section class="sheet wt-canvas" id="wt-area"></section>'+
       '<section class="wt-lookup"><button class="wt-expand" id="wt-find">查找更多词典分支</button><div id="wt-options" aria-live="polite"></div></section>'+
       '<details class="sheet wt-add"><summary>给 '+esc(words.get(id).en)+' 添加关联</summary><form id="wt-form"><label>关联到哪个英文词或短语<input name="en" maxlength="70" required placeholder="输入已有词，或创建新词"></label><label>它们怎样相关<select name="type">'+["我的联想","同族词","短语","意思相关","对比联想","场景联想"].map(s=>'<option>'+s+'</option>').join("")+'</select></label><label>新词的中文意思<input name="zh" maxlength="100" placeholder="已有词会沿用原释义"></label><label>你打算怎样记住它<input name="hint" maxlength="200" placeholder="写一个画面、动作或小窍门"></label><button class="primary">保存关联</button><p id="wt-feedback" role="status"></p></form></details>'+
       '<details class="wt-credit"><summary>词义与英音来源</summary><p>喇叭播放有出处的英音录音。多音词请按词性或时态选择。暂缺录音时，可打开词典点 UK。<a href="assets/word-network/credits.html" target="_blank" rel="noopener">来源与许可</a></p></details>';
@@ -206,18 +223,19 @@ const wordTree = (() => {
     soundTicket++;if(sound){sound.pause();sound=null;}
     observer?.disconnect();
   }
-  function recordedUrl(en) {
-    const key=en.toLowerCase(),voice=Object.hasOwn(wordSpeech.voices,key)?wordSpeech.voices[key]:null;
-    return voice&&!wordSpeech.multi.includes(key)?(voice[0]?"assets/word-network/native/"+voice[0]:voice[1]):"";
+  function recordedUrl(en,reading="") {
+    const key=en.toLowerCase(),clip=clipFor(key,reading);
+    return clip&&clip[0]===key?(clip[1]?"assets/word-network/native/"+clip[1]:clip[2]):"";
   }
-  async function say(word) {
-    const url=recordedUrl(word);
+  async function say(word,reading) {
+    const clip=clipFor(word,reading);
+    const url=clip&&(clip[1]?"assets/word-network/native/"+clip[1]:clip[2]);
     if(!url)return;
     const ticket=++soundTicket;
     if(sound)sound.pause();
     const a=new Audio();sound=a;playback.bind(a);
     a.src=url;
-    try{await a.play();}catch{if(ticket===soundTicket)tell("录音暂时无法加载，请点旁边的词典链接，选择 UK。");}
+    try{await a.play();}catch{if(ticket===soundTicket)tell("录音未能加载，请检查网络后再点小喇叭。");}
   }
   const dictionaryButton=(en,zh,type)=>'<button class="wt-expand" data-wt-dictionary="'+esc(en)+'" data-zh="'+esc(zh)+'" data-type="'+esc(type)+'">'+esc(en)+' · '+esc(zh)+(type?' · '+esc(type):'')+'</button>';
   document.addEventListener("input",async ev=>{
@@ -239,7 +257,7 @@ const wordTree = (() => {
   document.addEventListener("click",async ev=>{
     const b=ev.target.closest("button");if(!b)return;
     const d=b.dataset;
-    if(d.wtTerm){say(d.wtTerm);return;}
+    if(d.wtTerm){say(d.wtTerm,d.wtReading);return;}
     if(!document.getElementById("wt-area"))return;
     if(d.wtDictionary){saveDictionary(d.wtDictionary,d.zh,d.type?current():null,d.type);return;}
     if(b.id==="wt-find"){
