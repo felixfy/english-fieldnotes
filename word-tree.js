@@ -141,6 +141,12 @@ const wordTree = (() => {
     return '<div class="wt-sources"><button type="button" class="wt-say" data-wt-say="'+esc(w.id)+'" data-wt-term="'+esc(word)+'" data-wt-reading="'+esc(reading)+'" aria-label="播放 '+esc(spoken+' '+reading)+' 的真人英音">'+icon("sound",17)+'</button><small>'+esc(text)+'</small>'+
       '<details><summary>录音出处</summary><span>'+esc(author)+' · <a href="'+esc(source)+'" target="_blank" rel="noopener">原文件</a> · <a href="'+esc(licenseUrl||source)+'" target="_blank" rel="noopener">'+esc(license)+'</a></span></details></div>';
   }
+  function lookupSound(word,sense,phones) {
+    const query=encodeURIComponent(word);
+    const label=esc([word,sense,phones].filter(Boolean).join(" "));
+    return '<div class="wt-lookup"><a href="https://dict.youdao.com/result?lang=en&amp;word='+query+'" target="_blank" rel="noopener" aria-label="去有道查 '+label+' 的英音">有道查英音 ↗</a>'+
+      '<a href="https://fanyi.baidu.com/mtpe-individual/multimodal?lang=en2zh&amp;query='+query+'" target="_blank" rel="noopener" aria-label="去百度查 '+label+' 的读音">百度查音 ↗</a></div>';
+  }
   function soundTools(w) {
     const {word,ipa,example}=pronunciation(w),url=dictionaryUrl(word),ordinary=clipFor(word);
     const source=british.source[word];
@@ -148,11 +154,11 @@ const wordTree = (() => {
     const rows=ipa.map(([sense,phones])=>{
       const clip=ordinary?null:clipFor(word,phones);
       return '<div class="wt-reading"><div>'+ (sense?'<small>'+esc(sense)+'</small> ':"")+'<b lang="en">'+esc(phones)+'</b></div>'+
-        (clip?playControl(w,word,phones,clip):!ordinary?'<small>该读音的真人录音待补</small>':'')+'</div>';
+        (clip?playControl(w,word,phones,clip):!ordinary?lookupSound(word,sense,phones):'')+'</div>';
     }).join("");
     return '<div class="wt-pron">'+(example?'<small>用例词读音 · '+esc(word)+'</small>':'')+
       (rows?'<div class="wt-ipa"><small>英式音标</small>'+rows+'</div>':'<small>音标待补</small>')+
-      (ordinary?playControl(w,word,"",ordinary):!rows?'<small>真人录音待补</small>':'')+
+      (ordinary?playControl(w,word,"",ordinary):!rows?lookupSound(word):'')+
       '<div class="wt-sources"><a href="'+esc(ref)+'" target="_blank" rel="noopener">'+(source==="editorial"?'词典对照':rows?'音标出处':'词典查询')+' ↗</a>'+
       (rows&&ref!==url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">剑桥对照 ↗</a>':'')+'</div></div>';
   }
@@ -208,7 +214,7 @@ const wordTree = (() => {
       familyPicker()+'<div class="wt-toolbar"><div class="wt-switch"><button data-wt-mode="tree">树形</button><button data-wt-mode="web">网状</button></div><small>'+(british.coverage?british.coverage.ipa.toLocaleString("en-US")+' 个词条有英式音标 · '+british.coverage.audible.toLocaleString("en-US")+' 个可听真人英音':'发音补充包未加载，刷新后可重试')+'</small></div><section class="sheet wt-canvas" id="wt-area"></section>'+
       '<section class="wt-lookup"><button class="wt-expand" id="wt-find">查找更多词典分支</button><div id="wt-options" aria-live="polite"></div></section>'+
       '<details class="sheet wt-add"><summary>给 '+esc(words.get(id).en)+' 添加关联</summary><form id="wt-form"><label>关联到哪个英文词或短语<input name="en" maxlength="70" required placeholder="输入已有词，或创建新词"></label><label>它们怎样相关<select name="type">'+["我的联想","同族词","短语","意思相关","对比联想","场景联想"].map(s=>'<option>'+s+'</option>').join("")+'</select></label><label>新词的中文意思<input name="zh" maxlength="100" placeholder="已有词会沿用原释义"></label><label>你打算怎样记住它<input name="hint" maxlength="200" placeholder="写一个画面、动作或小窍门"></label><button class="primary">保存关联</button><p id="wt-feedback" role="status"></p></form></details>'+
-      '<details class="wt-credit"><summary>词义与英音来源</summary><p>喇叭播放有出处的英音录音。多音词请按词性或时态选择。暂缺录音时，可打开词典点 UK。<a href="assets/word-network/credits.html" target="_blank" rel="noopener">来源与许可</a></p></details>';
+      '<details class="wt-credit"><summary>词义与英音来源</summary><p>喇叭播放有出处的英音录音。有道和百度的查音链接需要联网。打开词条后，按卡片上的词义和音标选择英式发音。<a href="assets/word-network/credits.html" target="_blank" rel="noopener">来源与许可</a></p></details>';
   }
   function familyPicker(){
     const groups=new Map();

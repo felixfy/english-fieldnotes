@@ -8,3 +8,6 @@
 
 .wt-reading+.wt-reading{border-top:1px solid #d8e2d4;margin-top:.4rem;padding-top:.4rem}.wt-reading .wt-sources{margin:.2rem 0}.wt-reading>small{display:block}.wt-ipa .wt-reading b{overflow-wrap:anywhere}
 @media(pointer:coarse){.wt-sources .wt-say{min-width:44px;min-height:44px}}
+
+.wt-lookup { display:flex; align-items:center; flex-wrap:wrap; gap:0 .8rem; }
+.wt-word .wt-lookup a { display:inline-flex; align-items:center; min-height:44px; color:#29583d; font-size:14px; text-decoration:underline; text-underline-offset:3px; }
